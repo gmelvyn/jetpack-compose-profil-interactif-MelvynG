@@ -14,8 +14,10 @@ internal data class DeveloperProfile(
 )
 
 internal data class Project(
+    val id: String,
     val title: String,
     val description: String,
+    val technologies: List<String>,
     @DrawableRes val icon: Int
 )
 
@@ -29,13 +31,17 @@ internal val melvynProfile = DeveloperProfile(
     skills = listOf("Kotlin", "Jetpack Compose", "Git & GitHub"),
     projects = listOf(
         Project(
+            id = "profil-developpeur",
             title = "Profil développeur",
             description = "Une fiche Android avec des composants Compose réutilisables.",
+            technologies = listOf("Kotlin", "Jetpack Compose", "Material 3"),
             icon = R.drawable.ic_code
         ),
         Project(
+            id = "carnet-de-taches",
             title = "Carnet de tâches",
             description = "Un prototype pour organiser et cocher ses tâches du quotidien.",
+            technologies = listOf("Kotlin", "Jetpack Compose"),
             icon = R.drawable.ic_checklist
         )
     )

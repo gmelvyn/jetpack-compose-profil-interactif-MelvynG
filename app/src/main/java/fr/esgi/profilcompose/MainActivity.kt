@@ -17,8 +17,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             ProfilComposeTheme {
-                DeveloperProfileScreen(
-                    profile = melvynProfile,
+                ProfileContainer(
                     onContactClick = { copyEmail(melvynProfile.email) }
                 )
             }

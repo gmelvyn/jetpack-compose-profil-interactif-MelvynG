@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -36,9 +37,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -47,6 +50,8 @@ import fr.esgi.profilcompose.ui.theme.ProfilComposeTheme
 @Composable
 internal fun DeveloperProfileScreen(
     profile: DeveloperProfile,
+    uiState: ProfileUiState,
+    onSearchQueryChange: (String) -> Unit,
     onContactClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -70,12 +75,23 @@ internal fun DeveloperProfileScreen(
                     SkillsSection(skills = profile.skills)
                 }
                 item {
-                    SectionTitle(
-                        text = stringResource(R.string.projects),
+                    ProjectSearch(
+                        query = uiState.searchQuery,
+                        projectCount = uiState.visibleProjects.size,
+                        onQueryChange = onSearchQueryChange,
                         modifier = Modifier.padding(top = 8.dp)
                     )
                 }
-                items(profile.projects) { project ->
+                if (uiState.visibleProjects.isEmpty()) {
+                    item {
+                        Text(
+                            text = stringResource(R.string.no_matching_projects),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                items(uiState.visibleProjects, key = { it.id }) { project ->
                     ProjectCard(project = project, modifier = Modifier.fillMaxWidth())
                 }
                 item {
@@ -202,6 +218,35 @@ private fun SkillChip(skill: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
+private fun ProjectSearch(
+    query: String,
+    projectCount: Int,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(text = stringResource(R.string.projects))
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            label = { Text(stringResource(R.string.search_projects)) },
+            leadingIcon = {
+                Icon(painter = painterResource(R.drawable.ic_search), contentDescription = null)
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text(
+            text = pluralStringResource(R.plurals.visible_project_count, projectCount, projectCount),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
 private fun ProjectCard(project: Project, modifier: Modifier = Modifier) {
     Card(
         modifier = modifier,
@@ -222,6 +267,12 @@ private fun ProjectCard(project: Project, modifier: Modifier = Modifier) {
                     text = project.description,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = project.technologies.joinToString(" · "),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
         }
@@ -294,6 +345,11 @@ private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun ProfilePreview() {
     ProfilComposeTheme {
-        DeveloperProfileScreen(profile = melvynProfile, onContactClick = {})
+        DeveloperProfileScreen(
+            profile = melvynProfile,
+            uiState = ProfileUiState(visibleProjects = melvynProfile.projects),
+            onSearchQueryChange = {},
+            onContactClick = {}
+        )
     }
 }
