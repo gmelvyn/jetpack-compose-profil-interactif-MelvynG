@@ -15,16 +15,38 @@ internal class ProfileViewModel : ViewModel() {
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
 
     fun onSearchQueryChange(query: String) {
-        val search = normalize(query.trim())
+        _uiState.update { state -> withVisibleProjects(state.copy(searchQuery = query)) }
+    }
+
+    fun onToggleFavoriteFilter() {
         _uiState.update { state ->
-            state.copy(
-                searchQuery = query,
-                visibleProjects = projects.filter { project ->
-                    search.isEmpty() || (project.technologies + project.title + project.description)
-                        .any { normalize(it).contains(search) }
-                }
-            )
+            withVisibleProjects(state.copy(showOnlyFavorites = !state.showOnlyFavorites))
         }
+    }
+
+    fun onFavoriteClick(projectId: String) {
+        _uiState.update { state ->
+            val favorites = state.favoriteProjectIds
+            val updatedFavorites = if (projectId in favorites) {
+                favorites - projectId
+            } else {
+                favorites + projectId
+            }
+            withVisibleProjects(state.copy(favoriteProjectIds = updatedFavorites))
+        }
+    }
+
+    private fun withVisibleProjects(state: ProfileUiState): ProfileUiState {
+        val search = normalize(state.searchQuery.trim())
+        val visibleProjects = projects.filter { project ->
+            val matchesFavoriteFilter =
+                !state.showOnlyFavorites || project.id in state.favoriteProjectIds
+            val matchesSearch = search.isEmpty() ||
+                (project.technologies + project.title + project.description)
+                    .any { normalize(it).contains(search) }
+            matchesFavoriteFilter && matchesSearch
+        }
+        return state.copy(visibleProjects = visibleProjects)
     }
 
     private fun normalize(text: String): String =

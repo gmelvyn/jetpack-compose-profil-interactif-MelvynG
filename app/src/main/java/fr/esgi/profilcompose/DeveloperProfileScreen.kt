@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,20 +28,31 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
@@ -52,12 +65,18 @@ internal fun DeveloperProfileScreen(
     profile: DeveloperProfile,
     uiState: ProfileUiState,
     onSearchQueryChange: (String) -> Unit,
+    onToggleFavoriteFilter: () -> Unit,
+    onFavoriteClick: (String) -> Unit,
     onContactClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Scaffold(modifier = modifier) { innerPadding ->
         Box(
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding(),
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
@@ -75,26 +94,39 @@ internal fun DeveloperProfileScreen(
                     SkillsSection(skills = profile.skills)
                 }
                 item {
-                    ProjectSearch(
+                    ProjectControls(
                         query = uiState.searchQuery,
                         projectCount = uiState.visibleProjects.size,
+                        showOnlyFavorites = uiState.showOnlyFavorites,
                         onQueryChange = onSearchQueryChange,
+                        onToggleFavoriteFilter = onToggleFavoriteFilter,
                         modifier = Modifier.padding(top = 8.dp)
                     )
                 }
                 if (uiState.visibleProjects.isEmpty()) {
                     item {
                         Text(
-                            text = stringResource(R.string.no_matching_projects),
+                            text = stringResource(
+                                if (uiState.showOnlyFavorites && uiState.searchQuery.isBlank()) {
+                                    R.string.no_favorite_projects
+                                } else {
+                                    R.string.no_matching_projects
+                                }
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
                 items(uiState.visibleProjects, key = { it.id }) { project ->
-                    ProjectCard(project = project, modifier = Modifier.fillMaxWidth())
+                    ProjectCard(
+                        project = project,
+                        isFavorite = project.id in uiState.favoriteProjectIds,
+                        onFavoriteClick = { onFavoriteClick(project.id) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
-                item {
+                item(key = "contact") {
                     ContactCard(
                         email = profile.email,
                         onClick = onContactClick,
@@ -218,10 +250,12 @@ private fun SkillChip(skill: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ProjectSearch(
+private fun ProjectControls(
     query: String,
     projectCount: Int,
+    showOnlyFavorites: Boolean,
     onQueryChange: (String) -> Unit,
+    onToggleFavoriteFilter: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -233,21 +267,60 @@ private fun ProjectSearch(
             leadingIcon = {
                 Icon(painter = painterResource(R.drawable.ic_search), contentDescription = null)
             },
+            trailingIcon = if (query.isNotEmpty()) {
+                {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.clear_search)
+                        )
+                    }
+                }
+            } else {
+                null
+            },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth()
         )
-        Text(
-            text = pluralStringResource(R.plurals.visible_project_count, projectCount, projectCount),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) {
+            FilterChip(
+                selected = showOnlyFavorites,
+                onClick = onToggleFavoriteFilter,
+                label = { Text(stringResource(R.string.favorites_only)) },
+                leadingIcon = if (showOnlyFavorites) {
+                    {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_check),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                } else {
+                    null
+                }
+            )
+            Text(
+                text = pluralStringResource(R.plurals.visible_project_count, projectCount, projectCount),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        }
     }
 }
 
 @Composable
-private fun ProjectCard(project: Project, modifier: Modifier = Modifier) {
+private fun ProjectCard(
+    project: Project,
+    isFavorite: Boolean,
+    onFavoriteClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Card(
         modifier = modifier,
         shape = MaterialTheme.shapes.large,
@@ -275,12 +348,34 @@ private fun ProjectCard(project: Project, modifier: Modifier = Modifier) {
                     color = MaterialTheme.colorScheme.primary
                 )
             }
+            IconToggleButton(
+                checked = isFavorite,
+                onCheckedChange = { onFavoriteClick() },
+                modifier = Modifier.align(Alignment.Top)
+            ) {
+                Icon(
+                    painter = painterResource(
+                        if (isFavorite) R.drawable.ic_star else R.drawable.ic_star_outline
+                    ),
+                    contentDescription = stringResource(
+                        if (isFavorite) R.string.remove_favorite else R.string.add_favorite,
+                        project.title
+                    ),
+                    tint = if (isFavorite) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun ContactCard(email: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+
     Card(
         modifier = modifier,
         shape = MaterialTheme.shapes.large,
@@ -289,29 +384,44 @@ private fun ContactCard(email: String, onClick: () -> Unit, modifier: Modifier =
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             SectionTitle(text = stringResource(R.string.contact))
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = email,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text(stringResource(R.string.contact_email)) },
-                singleLine = true,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = onClick,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth()
+            TextButton(
+                onClick = { expanded = !expanded },
+                contentPadding = PaddingValues(0.dp)
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_copy),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
+                Text(
+                    text = stringResource(if (expanded) R.string.hide_contact else R.string.show_contact)
                 )
-                Spacer(Modifier.width(8.dp))
-                Text(text = stringResource(R.string.copy_email))
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    painter = painterResource(R.drawable.ic_expand_more),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp).rotate(if (expanded) 180f else 0f)
+                )
+            }
+            if (expanded) {
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text(stringResource(R.string.contact_email)) },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = onClick,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_copy),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(text = stringResource(R.string.copy_email))
+                }
             }
         }
     }
@@ -340,15 +450,37 @@ private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-@Preview(name = "Clair", widthDp = 393, heightDp = 851, uiMode = Configuration.UI_MODE_NIGHT_NO)
-@Preview(name = "Sombre", widthDp = 393, heightDp = 851, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Tous les projets · Clair", widthDp = 393, heightDp = 851, uiMode = Configuration.UI_MODE_NIGHT_NO)
 @Composable
-private fun ProfilePreview() {
+private fun AllProjectsPreview() {
     ProfilComposeTheme {
         DeveloperProfileScreen(
             profile = melvynProfile,
             uiState = ProfileUiState(visibleProjects = melvynProfile.projects),
             onSearchQueryChange = {},
+            onToggleFavoriteFilter = {},
+            onFavoriteClick = {},
+            onContactClick = {}
+        )
+    }
+}
+
+@Preview(name = "Favoris filtrés · Sombre", widthDp = 393, heightDp = 851, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun FilteredFavoritesPreview() {
+    val featuredProject = melvynProfile.projects.first()
+    ProfilComposeTheme {
+        DeveloperProfileScreen(
+            profile = melvynProfile,
+            uiState = ProfileUiState(
+                visibleProjects = listOf(featuredProject),
+                searchQuery = "Material 3",
+                showOnlyFavorites = true,
+                favoriteProjectIds = setOf(featuredProject.id)
+            ),
+            onSearchQueryChange = {},
+            onToggleFavoriteFilter = {},
+            onFavoriteClick = {},
             onContactClick = {}
         )
     }

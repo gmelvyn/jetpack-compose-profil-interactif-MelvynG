@@ -14,6 +14,8 @@ internal fun ProfileContainer(onContactClick: () -> Unit) {
         profile = melvynProfile,
         uiState = uiState,
         onSearchQueryChange = viewModel::onSearchQueryChange,
+        onToggleFavoriteFilter = viewModel::onToggleFavoriteFilter,
+        onFavoriteClick = viewModel::onFavoriteClick,
         onContactClick = onContactClick
     )
 }
